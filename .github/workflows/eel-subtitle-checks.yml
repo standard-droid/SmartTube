@@ -1,0 +1,52 @@
+name: Electric Eel subtitle checks
+on:
+  push:
+    branches: [ "ci-eel-tests" ]
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: electriceel
+      - uses: actions/checkout@v4
+        with:
+          repository: cygnusx-1-org/SharedModules
+          path: SharedModules
+      - uses: actions/checkout@v4
+        with:
+          repository: standard-droid/MediaServiceCore
+          ref: eel-ios-subtitle-fallback
+          path: MediaServiceCore
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+      - name: Unit tests (YouTube WebVTT styles)
+        working-directory: electriceel
+        run: |
+          chmod +x gradlew
+          ./gradlew :common:testStbetaDebugUnitTest --tests '*YouTubeWebvttStylesTest'
+      - name: Build the app with both changes
+        working-directory: electriceel
+        run: ./gradlew :smarttubetv:assembleStbetaDebug
+      - name: Summary
+        if: always()
+        run: |
+          python3 - <<'PY' >> $GITHUB_STEP_SUMMARY
+          import glob, xml.etree.ElementTree as ET
+          for f in sorted(glob.glob('electriceel/common/build/test-results/**/*.xml', recursive=True)):
+              for tc in ET.parse(f).getroot().iter('testcase'):
+                  bad = tc.find('failure') if tc.find('failure') is not None else tc.find('error')
+                  msg = '' if bad is None else ' — ' + (bad.get('message') or '')[:200].replace('\n', ' ')
+                  print(f"- {'FAIL' if bad is not None else 'ok'} {tc.get('name')}{msg}")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-results
+          path: electriceel/common/build/test-results/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: electriceel-debug-apk
+          path: electriceel/smarttubetv/build/outputs/apk/**/*.apk
