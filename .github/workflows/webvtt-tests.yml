@@ -1,0 +1,45 @@
+name: WebVTT tests
+on:
+  push:
+    branches: [ "ci-webvtt-tests" ]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        code: [ patched, original ]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 3
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+          cache: 'gradle'
+      - name: Use the original decoder (tests stay new)
+        if: matrix.code == 'original'
+        run: git checkout 674aca9b36b4c58aa29d68006d00d98122a9120f -- exoplayer-amzn-2.10.6/library/core/src/main/java/com/google/android/exoplayer2/text/webvtt/
+      - name: Run WebVTT unit tests
+        run: |
+          chmod +x gradlew
+          ./gradlew :exoplayer-library-core:testDebugUnitTest --tests 'com.google.android.exoplayer2.text.webvtt.*' --continue
+      - name: Summary
+        if: always()
+        run: |
+          python3 - <<'PY' >> $GITHUB_STEP_SUMMARY
+          import glob, xml.etree.ElementTree as ET
+          print("### ${{ matrix.code }}")
+          for f in sorted(glob.glob('exoplayer-amzn-2.10.6/library/core/build/test-results/**/*.xml', recursive=True)):
+              for tc in ET.parse(f).getroot().iter('testcase'):
+                  bad = tc.find('failure') if tc.find('failure') is not None else tc.find('error')
+                  msg = '' if bad is None else ' — ' + (bad.get('message') or '')[:200].replace('\n', ' ')
+                  print(f"- {'FAIL' if bad is not None else 'ok'} {tc.get('classname').split('.')[-1]}.{tc.get('name')}{msg}")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-results-${{ matrix.code }}
+          path: exoplayer-amzn-2.10.6/library/core/build/test-results/
