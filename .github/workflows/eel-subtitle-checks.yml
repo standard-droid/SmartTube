@@ -9,6 +9,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           path: electriceel
+          fetch-depth: 20
       - uses: actions/checkout@v4
         with:
           repository: cygnusx-1-org/SharedModules
@@ -27,9 +28,22 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew :common:testStbetaDebugUnitTest --tests '*YouTubeWebvttStylesTest'
-      - name: Build the app with both changes
+      - name: Build "Eel fixed" (both changes)
         working-directory: electriceel
-        run: ./gradlew :smarttubetv:assembleStbetaDebug
+        run: |
+          sed -i 's/applicationId "org.cygnusx1.electriceel.beta"/applicationId "org.cygnusx1.electriceel.beta.fixed"/' smarttubetv/build.gradle
+          sed -i 's/\[Electric Eel beta\]/[Eel fixed]/' smarttubetv/src/stbeta/res/values/strings.xml
+          ./gradlew :smarttubetv:assembleStbetaDebug
+          mkdir -p ../out/fixed && cp smarttubetv/build/outputs/apk/stbeta/debug/*.apk ../out/fixed/
+          git checkout -- smarttubetv/build.gradle smarttubetv/src/stbeta/res/values/strings.xml
+      - name: Build "Eel unfixed" (iOS fallback only, no duplicate removal)
+        working-directory: electriceel
+        run: |
+          git checkout 48ff2096b27131ab8ad53c5b5aff6f48a542b2e0 -- exoplayer-amzn-2.10.6/library/core/src/main/java/com/google/android/exoplayer2/text/webvtt/WebvttDecoder.java
+          sed -i 's/applicationId "org.cygnusx1.electriceel.beta"/applicationId "org.cygnusx1.electriceel.beta.unfixed"/' smarttubetv/build.gradle
+          sed -i 's/\[Electric Eel beta\]/[Eel unfixed]/' smarttubetv/src/stbeta/res/values/strings.xml
+          ./gradlew :smarttubetv:assembleStbetaDebug
+          mkdir -p ../out/unfixed && cp smarttubetv/build/outputs/apk/stbeta/debug/*.apk ../out/unfixed/
       - name: Summary
         if: always()
         run: |
@@ -48,5 +62,5 @@ jobs:
           path: electriceel/common/build/test-results/
       - uses: actions/upload-artifact@v4
         with:
-          name: electriceel-debug-apk
-          path: electriceel/smarttubetv/build/outputs/apk/**/*.apk
+          name: eel-test-apks
+          path: out/
